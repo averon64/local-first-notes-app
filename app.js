@@ -35,6 +35,9 @@ const noteList = document.getElementById('note-list');
 const noteListStatus = document.getElementById('note-list-status');
 const noteItemTemplate = document.getElementById('note-item-template');
 const editor = document.getElementById('editor');
+const importButton = document.getElementById('import-btn');
+const importInput = document.getElementById('import-input');
+const exportButton = document.getElementById('export-btn');
 const preview = document.getElementById('preview');
 const previewStatus = document.getElementById('preview-status');
 
@@ -113,13 +116,16 @@ function generateId() {
   return lastId;
 }
 
-/** Creates an empty note, saves it, and refreshes the sidebar. Resolves with the note. */
-async function createNote() {
+/**
+ * Creates a note, saves it, and refreshes the sidebar. Resolves with the note.
+ * It's empty unless given a title and content (as when importing a file).
+ */
+async function createNote({ title = DEFAULT_TITLE, content = '' } = {}) {
   const now = Date.now();
   const note = {
     id: generateId(),
-    title: DEFAULT_TITLE,
-    content: '',
+    title,
+    content,
     createdAt: now,
     updatedAt: now,
   };
@@ -543,6 +549,7 @@ function openNote(id, { focusEditor = false } = {}) {
 
   state.activeId = id;
   editor.disabled = false;
+  exportButton.disabled = false;
   editor.placeholder = 'Start writing in Markdown…';
   editor.value = note.content;
   editor.setSelectionRange(0, 0);
@@ -560,6 +567,7 @@ function showEmptyState() {
   state.activeId = null;
   editor.value = '';
   editor.disabled = true;
+  exportButton.disabled = true;
   editor.placeholder = state.notes.length > 0
     ? 'Pick a note from the list, or click “+ New Note”.'
     : 'Click “+ New Note” to start writing.';
@@ -607,6 +615,91 @@ async function persist(id, content) {
     await refreshSidebar();
   } catch (error) {
     console.error('Couldn’t refresh the note list.', error);
+  }
+}
+
+/* Import and export
+   ========================================================================== */
+
+const IMPORT_MAX_BYTES = 5 * 1024 * 1024; // anything bigger is unlikely to be a note
+
+/** Downloads the open note as "<title>.md". */
+async function exportCurrentNote() {
+  if (state.activeId === null) return;
+  await flushSave(); // save pending edits first, so the file name matches the current title
+  const note = state.notes.find((n) => n.id === state.activeId);
+  const filename = `${toFilename(note?.title || DEFAULT_TITLE)}.md`;
+  downloadFile(filename, editor.value, 'text/markdown;charset=utf-8');
+}
+
+/** Makes a title safe to use as a file name on Windows, macOS and Linux. */
+function toFilename(title) {
+  const name = title
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, '-') // characters file systems reject
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.-]+|[\s.-]+$/g, '') // no leading dot (hidden file) or trailing dot/space
+    .slice(0, 100);
+  return name || DEFAULT_TITLE;
+}
+
+/** Saves text as a file: a Blob, a temporary blob: URL, and a click on a download link. */
+function downloadFile(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000); // revoking right away can cancel the download
+}
+
+/** Reads a file as text (UTF-8 unless it starts with a byte-order mark saying otherwise). */
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
+
+/** "meeting-notes.md" → "meeting-notes" */
+function titleFromFilename(filename) {
+  const title = filename.replace(/\.(md|markdown|txt|text)$/i, '').trim();
+  return title.slice(0, TITLE_MAX_LENGTH) || DEFAULT_TITLE;
+}
+
+/** Imports text files as new notes titled with their file names, then opens the first. */
+async function importFiles(files) {
+  const imports = [];
+  const skipped = [];
+  for (const file of files) {
+    try {
+      if (file.size > IMPORT_MAX_BYTES) throw new Error('larger than 5 MB');
+      const text = await readFileAsText(file);
+      if (text.includes('\u0000')) throw new Error('not a text file');
+      imports.push({ title: titleFromFilename(file.name), content: text.replace(/\r\n?/g, '\n') });
+    } catch (error) {
+      skipped.push(`• ${file.name} (${error.message})`);
+    }
+  }
+
+  if (imports.length > 0) {
+    try {
+      await flushSave();
+      setQuery(''); // an active search could hide the new notes
+      // Create them last to first, so the first file ends up at the top of the list.
+      let topNote = null;
+      for (const fields of imports.reverse()) topNote = await createNote(fields);
+      openNote(topNote.id);
+    } catch (error) {
+      reportError('Couldn’t import the notes.', error);
+      return;
+    }
+  }
+  if (skipped.length > 0) {
+    window.alert(`These files weren’t imported:\n\n${skipped.join('\n')}`);
   }
 }
 
@@ -699,6 +792,15 @@ async function init() {
   newNoteButton.addEventListener('click', handleNewNote);
   noteList.addEventListener('click', handleNoteListClick);
   editor.addEventListener('input', handleEditorInput);
+  exportButton.addEventListener('click', () => {
+    exportCurrentNote().catch((error) => reportError('Couldn’t export the note.', error));
+  });
+  importButton.addEventListener('click', () => importInput.click());
+  importInput.addEventListener('change', () => {
+    const files = [...importInput.files];
+    importInput.value = ''; // so picking the same file again still counts as a change
+    if (files.length > 0) importFiles(files);
+  });
   searchInput.addEventListener('input', () => setQuery(searchInput.value));
   searchInput.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && searchInput.value) {

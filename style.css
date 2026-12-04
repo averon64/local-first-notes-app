@@ -179,6 +179,28 @@ textarea {
   width: 100%;
 }
 
+/* Quiet buttons for pane headers (Import, Export) */
+.btn-ghost {
+  color: var(--text-muted);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.btn-small {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
 /* Search */
 
 .search {
@@ -399,6 +421,13 @@ textarea {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition: color 0.15s ease;
+}
+
+/* Buttons on the right of a pane header. */
+.pane-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
 }
 
 /* A short note on the right of a pane header, e.g. "renderer didn't load". */

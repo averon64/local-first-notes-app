@@ -76,6 +76,22 @@
       <section class="pane pane--editor">
         <header class="pane-header">
           <h2 class="pane-title" id="editor-title">Markdown</h2>
+          <div class="pane-actions">
+            <button type="button" id="import-btn" class="btn btn-ghost btn-small" title="Import .md or .txt files as new notes">
+              <svg class="icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M12 15V4M7 9l5-5 5 5M5 20h14"></path>
+              </svg>
+              Import
+            </button>
+            <button type="button" id="export-btn" class="btn btn-ghost btn-small" title="Download this note as a .md file" disabled>
+              <svg class="icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path>
+              </svg>
+              Export
+            </button>
+            <!-- Opened by the Import button. -->
+            <input type="file" id="import-input" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+          </div>
         </header>
         <!-- Disabled until app.js has opened a note. -->
         <textarea id="editor" class="editor" aria-labelledby="editor-title" placeholder="Loading notes…" disabled></textarea>
