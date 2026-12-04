@@ -2,8 +2,8 @@
  * Markdown Notes — application logic
  *
  * Notes are stored in IndexedDB (database "notesDB", object store "notes"),
- * so they stay in this browser. The preview is rendered by marked.js and
- * sanitized by DOMPurify, both loaded from a CDN in index.html. Everything
+ * so they stay in this browser. The preview is rendered by marked.js, the one
+ * dependency (loaded from a CDN in index.html), and sanitized here. Everything
  * else is plain JavaScript with no build step.
  *
  * A note is { id, title, content, createdAt, updatedAt }:
@@ -38,8 +38,13 @@ const editor = document.getElementById('editor');
 const importButton = document.getElementById('import-btn');
 const importInput = document.getElementById('import-input');
 const exportButton = document.getElementById('export-btn');
+const saveStatus = document.getElementById('save-status');
 const preview = document.getElementById('preview');
 const previewStatus = document.getElementById('preview-status');
+const menuButton = document.getElementById('menu-btn');
+const sidebar = document.getElementById('sidebar');
+const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+const workspace = document.getElementById('workspace');
 
 const state = {
   notes: [],      // every note, newest first, as last read from the database
@@ -389,16 +394,16 @@ function markActiveItem() {
 /* Markdown preview
    ========================================================================== */
 
-/** marked.js and DOMPurify load async from the CDN, so they may arrive late, or not at all offline. */
+/** marked.js loads async from the CDN, so it may arrive late, or not at all offline. */
 function markdownReady() {
-  return typeof window.marked?.parse === 'function' && typeof window.DOMPurify?.sanitize === 'function';
+  return typeof window.marked?.parse === 'function';
 }
 
 // The preview is kept block by block (paragraph, list, code block…) so that
-// typing re-renders only the block being edited: sanitizing is the slow part.
+// typing only re-renders the block being edited.
 let previewBlocks = null; // [{ raw, nodes }] in document order; null when not tracked
 let previewLinks = '';    // reference-link definitions the tracked blocks used
-const BLOCK_END = 'data-preview-block-end'; // marker attribute between rendered blocks
+let markedConfigured = false;
 
 /** Renders a note's Markdown into the preview pane. */
 function renderPreview(markdown) {
@@ -418,18 +423,11 @@ function renderPreview(markdown) {
 
 /** Parses with marked, then re-renders only the blocks that changed since last time. */
 function renderMarkdown(markdown) {
-  const tokens = marked.lexer(markdown);
-
-  // Raw HTML can reach past its own block (<details> wrapped around Markdown,
-  // a tag left open), so a note with any HTML in it is rendered in one piece.
-  let hasHtml = false;
-  marked.walkTokens(tokens, (token) => {
-    if (token.type === 'html') hasHtml = true;
-  });
-  if (hasHtml) {
-    replacePreview(toSafeFragment(marked.parser(tokens)));
-    return;
+  if (!markedConfigured) {
+    marked.use({ renderer: { html: renderRawHtml } }); // raw HTML in notes shows as text
+    markedConfigured = true;
   }
+  const tokens = marked.lexer(markdown);
 
   // Any block can use a reference-style link, so new definitions mean starting over.
   const links = JSON.stringify(tokens.links);
@@ -461,46 +459,96 @@ function renderMarkdown(markdown) {
   previewBlocks = [...old.slice(0, start), ...rendered, ...old.slice(oldEnd)];
 }
 
-/**
- * Renders a run of blocks with one sanitize call (each call has a high fixed
- * cost), then splits the result back into blocks at marker elements.
- */
+/** Renders each block on its own, so a later edit can replace just that block. */
 function renderBlocks(tokens) {
-  const html = tokens.map((token) => `${marked.parser([token])}<i ${BLOCK_END}></i>`).join('');
-  const fragment = toSafeFragment(html);
-  const rendered = [];
-  let nodes = [];
-  for (const node of [...fragment.childNodes]) {
-    if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute(BLOCK_END)) {
-      node.remove();
-      rendered.push({ raw: tokens[rendered.length]?.raw, nodes });
-      nodes = [];
-    } else {
-      nodes.push(node);
-    }
-  }
-  if (rendered.length !== tokens.length || nodes.length > 0) {
-    throw new Error('Rendered blocks don’t line up with the Markdown.');
-  }
+  const fragment = document.createDocumentFragment();
+  const rendered = tokens.map((token) => {
+    const block = toSafeFragment(marked.parser([token]));
+    const nodes = [...block.childNodes];
+    fragment.append(block);
+    return { raw: token.raw, nodes };
+  });
   return { fragment, rendered };
 }
 
-let purifyConfigured = false;
+/* Sanitizing
+   marked doesn't sanitize its output, and the preview shares an origin with
+   your notes, so anything that ran there could read or wipe them. Two layers:
+   raw HTML in a note is escaped into text (renderRawHtml), and what marked
+   outputs is cut down to the elements and attributes marked itself produces,
+   with link and image URLs checked (toSafeFragment). */
 
-/** Sanitizes HTML from marked into a DOM fragment whose links open in a new tab. */
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+}
+
+/** marked renderer for raw HTML: inline HTML shows as text, an HTML block as code. */
+function renderRawHtml({ text, block }) {
+  return block
+    ? `<pre><code>${escapeHtml(text.replace(/\n+$/, ''))}\n</code></pre>\n`
+    : escapeHtml(text);
+}
+
+// Everything marked produces, and the attributes each element may keep.
+const PREVIEW_ELEMENTS = new Map(Object.entries({
+  P: [], H1: [], H2: [], H3: [], H4: [], H5: [], H6: [], HR: [], BR: [],
+  EM: [], STRONG: [], DEL: [], CODE: ['class'], PRE: [], BLOCKQUOTE: [],
+  UL: [], OL: ['start'], LI: [], INPUT: ['type', 'checked', 'disabled'],
+  TABLE: [], THEAD: [], TBODY: [], TR: [], TH: ['align'], TD: ['align'],
+  A: ['href', 'title'], IMG: ['src', 'alt', 'title'],
+}));
+
+/** Parses marked's HTML in an inert template and keeps only what marked itself makes. */
 function toSafeFragment(html) {
-  // marked doesn't sanitize its output, and the preview shares an origin with
-  // your notes: unsanitized, a pasted <img onerror=…> could read or wipe them.
-  if (!purifyConfigured) {
-    DOMPurify.setConfig({ RETURN_DOM_FRAGMENT: true }); // set once; parsing it per call is slow
-    purifyConfigured = true;
+  const template = document.createElement('template');
+  template.innerHTML = html; // inert: nothing inside a template runs or loads
+
+  for (const element of [...template.content.querySelectorAll('*')]) {
+    const allowed = PREVIEW_ELEMENTS.get(element.tagName);
+    if (!allowed) {
+      element.remove();
+      continue;
+    }
+    for (const { name, value } of [...element.attributes]) {
+      if (!allowed.includes(name) || !isSafeAttribute(name, value)) element.removeAttribute(name);
+    }
+    if (element.tagName === 'INPUT' && element.getAttribute('type') !== 'checkbox') {
+      element.remove(); // marked only makes task-list checkboxes
+    } else if (element.tagName === 'A' && element.hasAttribute('href') && !element.getAttribute('href').startsWith('#')) {
+      element.target = '_blank'; // so clicking a link doesn't navigate away from the app
+      element.rel = 'noopener noreferrer';
+    }
   }
-  const fragment = DOMPurify.sanitize(html);
-  for (const link of fragment.querySelectorAll('a[href]:not([href^="#"])')) {
-    link.target = '_blank'; // so clicking a link doesn't navigate away from the app
-    link.rel = 'noopener noreferrer';
+  return template.content;
+}
+
+/** Checks the values of attributes that could carry something harmful. */
+function isSafeAttribute(name, value) {
+  switch (name) {
+    case 'href':
+      return hasScheme(value, ['http:', 'https:', 'mailto:', 'tel:']);
+    case 'src':
+      return hasScheme(value, ['http:', 'https:']) || (hasScheme(value, ['data:']) && /^\s*data:image\//i.test(value));
+    case 'class':
+      return /^language-[\w#+.-]+$/.test(value);
+    case 'start':
+      return /^\d+$/.test(value);
+    case 'align':
+      return /^(left|center|right)$/.test(value);
+    default:
+      return true; // title, alt, type, checked, disabled: plain values
   }
-  return fragment;
+}
+
+/** Whether a URL, read the way the browser reads it, uses one of these schemes. Relative URLs count as https. */
+function hasScheme(url, schemes) {
+  try {
+    return schemes.includes(new URL(url, 'https://relative.invalid/').protocol);
+  } catch {
+    return false;
+  }
 }
 
 /** Replaces everything in the preview, which is then no longer tracked block by block. */
@@ -558,6 +606,7 @@ function openNote(id, { focusEditor = false } = {}) {
   previewIsSlow = false;
   renderPreview(note.content);
   markActiveItem();
+  renderSaveStatus();
 
   if (focusEditor) editor.focus();
 }
@@ -573,6 +622,7 @@ function showEmptyState() {
     : 'Click “+ New Note” to start writing.';
   renderPreview('');
   markActiveItem();
+  renderSaveStatus();
 }
 
 /* Auto-save
@@ -581,12 +631,14 @@ function showEmptyState() {
 let pendingSave = null;            // { id, content } waiting out the debounce
 let saveTimer = 0;
 let saveQueue = Promise.resolve(); // saves run one at a time, in order
-let saveFailed = false;            // report a run of failures only once
+let savesInFlight = 0;             // saves being written right now
+let failedSaveId = null;           // note whose latest save failed (reported once)
 
 function scheduleSave() {
   pendingSave = { id: state.activeId, content: editor.value };
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, SAVE_DELAY_MS);
+  renderSaveStatus();
 }
 
 /** Saves any pending edit right away. Resolves once all queued saves are done. */
@@ -602,20 +654,53 @@ function flushSave() {
 
 /** Writes one note, then refreshes the sidebar. Never rejects; failures are reported. */
 async function persist(id, content) {
+  savesInFlight++;
   try {
     await updateNote(id, deriveTitle(content), content);
+    failedSaveId = null;
+    await refreshSidebar().catch((error) => console.error('Couldn’t refresh the note list.', error));
   } catch (error) {
-    if (!saveFailed) reportError('Couldn’t save your changes.', error);
-    saveFailed = true;
-    return;
+    if (failedSaveId === null) reportError('Couldn’t save your changes.', error);
+    failedSaveId = id;
+  } finally {
+    savesInFlight--;
+    renderSaveStatus();
   }
-  saveFailed = false;
+}
 
-  try {
-    await refreshSidebar();
-  } catch (error) {
-    console.error('Couldn’t refresh the note list.', error);
+const editedThisYearFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+let editedLabelTimer = 0;
+
+/** Editor header: "Saving…", "Couldn’t save", or when the open note was last edited. */
+function renderSaveStatus() {
+  clearTimeout(editedLabelTimer);
+  const note = state.notes.find((n) => n.id === state.activeId);
+  let text = '';
+  let mode = 'idle';
+
+  if (note && (pendingSave || savesInFlight > 0)) {
+    text = 'Saving…';
+    mode = 'saving';
+  } else if (note && failedSaveId === note.id) {
+    text = 'Couldn’t save';
+    mode = 'error';
+  } else if (note) {
+    const age = Date.now() - note.updatedAt;
+    if (age < 60000) {
+      text = 'Last edited just now';
+      editedLabelTimer = setTimeout(renderSaveStatus, 60000 - age); // then switch to the date
+    } else {
+      const date = new Date(note.updatedAt);
+      const format = date.getFullYear() === new Date().getFullYear() ? editedThisYearFormat : dayYearFormat;
+      text = `Last edited on ${format.format(date)}`;
+    }
   }
+
+  saveStatus.textContent = text;
+  saveStatus.dataset.state = mode;
+  saveStatus.title = note ? `Last edited ${fullDateFormat.format(note.updatedAt)}` : '';
 }
 
 /* Import and export
@@ -703,10 +788,33 @@ async function importFiles(files) {
   }
 }
 
+/* Sidebar drawer (small screens)
+   ========================================================================== */
+
+// Must match the small-screen media query in style.css.
+const smallScreen = window.matchMedia('(max-width: 640px), (max-width: 960px) and (max-height: 500px)');
+
+/** Opens or closes the sidebar drawer. On larger screens the sidebar is always shown. */
+function setSidebarOpen(open) {
+  const isOpen = open && smallScreen.matches;
+  const wasOpen = sidebar.classList.contains('is-open');
+  sidebar.classList.toggle('is-open', isOpen);
+  sidebarBackdrop.hidden = !isOpen;
+  menuButton.setAttribute('aria-expanded', String(isOpen));
+  workspace.inert = isOpen; // keep keyboard focus inside the open drawer
+
+  if (isOpen && !wasOpen) {
+    newNoteButton.focus();
+  } else if (!isOpen && wasOpen && sidebar.contains(document.activeElement)) {
+    menuButton.focus();
+  }
+}
+
 /* Event handlers
    ========================================================================== */
 
 async function handleNewNote() {
+  setSidebarOpen(false);
   try {
     await flushSave();
     setQuery(''); // a new, empty note wouldn't match an active search
@@ -725,6 +833,7 @@ function handleNoteListClick(event) {
   if (event.target.closest('.note-delete')) {
     confirmAndDelete(id);
   } else {
+    setSidebarOpen(false); // on a phone, show the note that was picked
     selectNote(id);
   }
 }
@@ -809,14 +918,23 @@ async function init() {
     }
   });
 
+  // Small screens: the menu button toggles the sidebar drawer; tapping outside
+  // it or pressing Esc (once any search is cleared) closes it.
+  menuButton.addEventListener('click', () => setSidebarOpen(!sidebar.classList.contains('is-open')));
+  sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) setSidebarOpen(false);
+  });
+  smallScreen.addEventListener('change', () => setSidebarOpen(false));
+
   // Save as soon as the tab is hidden or closed instead of waiting out the debounce.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushSave();
   });
   window.addEventListener('pagehide', () => flushSave());
 
-  // The Markdown libraries load async and hold up the page's load event, so by
-  // then they've either arrived (re-render properly) or failed (say so).
+  // marked loads async and holds up the page's load event, so by then it has
+  // either arrived (re-render properly) or failed (say so).
   window.addEventListener('load', () => {
     if (markdownReady()) {
       renderPreview(editor.value);

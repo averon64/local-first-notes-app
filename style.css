@@ -125,6 +125,27 @@ textarea {
   height: 100dvh;
 }
 
+/* Top bar with the menu button: small screens only. */
+.app-bar {
+  display: none;
+}
+
+.app-bar-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* A square, icon-only button (the menu button). */
+.icon-btn {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.app-bar .icon-btn {
+  color: var(--text);
+}
+
 /* Sidebar
    ========================================================================== */
 
@@ -414,6 +435,7 @@ textarea {
 }
 
 .pane-title {
+  flex: none;
   margin: 0;
   color: var(--text-muted);
   font-size: 0.6875rem;
@@ -439,6 +461,47 @@ textarea {
   font-size: 0.75rem;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Editor header: "Saving…" with a pulsing dot, then "Last edited …". */
+.save-status {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.save-status[data-state="saving"]::before,
+.save-status[data-state="error"]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+.save-status[data-state="saving"]::before {
+  background: var(--accent);
+  animation: save-pulse 0.8s ease-in-out infinite alternate;
+}
+
+.save-status[data-state="error"] {
+  color: var(--danger);
+}
+
+@keyframes save-pulse {
+  from {
+    opacity: 0.25;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* The pane holding focus gets an accent header. This is the focus cue for
@@ -682,7 +745,9 @@ textarea {
   }
 }
 
-/* Mobile (and short landscape phones): one column, and the page scrolls. */
+/* Small screens (phones, and short landscape ones): one column that scrolls,
+   a top bar, and the sidebar as a slide-in drawer.
+   Keep this query in sync with `smallScreen` in app.js. */
 @media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
@@ -692,17 +757,72 @@ textarea {
     min-height: 100dvh;
   }
 
-  .sidebar {
-    border-right: 0;
+  .app-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 0 8px;
     border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    width: min(85vw, 320px);
+    transform: translateX(-100%);
+    visibility: hidden; /* while closed: out of the tab order and hidden from screen readers */
+    pointer-events: none; /* taps go through it while it slides shut */
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  .sidebar.is-open {
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.5);
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(0, 0, 0, 0.55);
   }
 
   .note-list-container {
-    max-height: 30vh;
+    overscroll-behavior: contain; /* don't scroll the page behind the drawer */
   }
 
   .workspace {
     grid-template-rows: none;
+  }
+
+  .pane-header {
+    padding: 0 16px;
+  }
+
+  /* Icon-only Import/Export, to leave room for the save status. The hidden
+     labels still name the buttons for screen readers. */
+  .pane-actions .btn {
+    padding: 0 8px;
+  }
+
+  .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .pane--editor {
@@ -722,5 +842,16 @@ textarea {
   .search-input,
   .editor {
     font-size: 1rem;
+  }
+}
+
+/* Less motion for people who ask for it. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none !important;
+  }
+
+  .save-status[data-state="saving"]::before {
+    animation: none;
   }
 }
