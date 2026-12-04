@@ -377,6 +377,7 @@ textarea {
   display: flex;
   flex: none;
   align-items: center;
+  gap: 12px;
   min-height: var(--pane-header-height);
   padding: 0 24px;
   border-bottom: 1px solid var(--border);
@@ -391,6 +392,17 @@ textarea {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition: color 0.15s ease;
+}
+
+/* A short note on the right of a pane header, e.g. "renderer didn't load". */
+.pane-status {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* The pane holding focus gets an accent header. This is the focus cue for
@@ -456,7 +468,7 @@ textarea {
   color: var(--text-muted);
 }
 
-/* Raw note text, shown until Markdown rendering is added. */
+/* Raw note text, shown when the Markdown libraries couldn't load. */
 .preview-plain {
   white-space: pre-wrap;
 }
@@ -520,6 +532,17 @@ textarea {
 
 .preview li::marker {
   color: var(--text-muted);
+}
+
+/* GFM task lists: the checkbox stands in for the bullet. */
+.preview li:has(> input[type="checkbox"]) {
+  list-style: none;
+}
+
+.preview li > input[type="checkbox"] {
+  margin: 0 0.5em 0 -1.4em;
+  vertical-align: middle;
+  accent-color: var(--accent);
 }
 
 .preview a {

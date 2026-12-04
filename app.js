@@ -2,11 +2,13 @@
  * Markdown Notes — application logic
  *
  * Notes are stored in IndexedDB (database "notesDB", object store "notes"),
- * so they stay in this browser. No libraries, no build step.
+ * so they stay in this browser. The preview is rendered by marked.js and
+ * sanitized by DOMPurify, both loaded from a CDN in index.html. Everything
+ * else is plain JavaScript with no build step.
  *
  * A note is { id, title, content, createdAt, updatedAt }:
  *   id         Date.now() when created (bumped if two notes share a millisecond)
- *   title      the note's first line, minus Markdown syntax
+ *   title      the note's first "# Heading", or else its first line
  *   createdAt  epoch milliseconds
  *   updatedAt  epoch milliseconds; indexed so notes list newest first
  */
@@ -22,7 +24,7 @@ const STORE_NAME = 'notes';
 const UPDATED_AT_INDEX = 'updatedAt';
 
 const DEFAULT_TITLE = 'Untitled Note';
-const SAVE_DELAY_MS = 400; // pause after the last keystroke before saving
+const SAVE_DELAY_MS = 500; // save once typing has paused this long
 
 /* Elements and state
    ========================================================================== */
@@ -33,6 +35,7 @@ const noteListEmpty = document.getElementById('note-list-empty');
 const noteItemTemplate = document.getElementById('note-item-template');
 const editor = document.getElementById('editor');
 const preview = document.getElementById('preview');
+const previewStatus = document.getElementById('preview-status');
 
 const state = {
   notes: [],      // every note, newest first, as last read from the database
@@ -166,20 +169,21 @@ async function deleteNote(id) {
 }
 
 /* Titles, excerpts and dates for the sidebar
+   These don't use marked, so a note gets the same title online or offline.
    ========================================================================== */
 
 const TITLE_MAX_LENGTH = 100;
 const EXCERPT_MAX_LENGTH = 160;
-const SUMMARY_SCAN_LENGTH = 2000; // titles and excerpts only need the start of a note
+const SUMMARY_SCAN_LENGTH = 2000; // excerpts only need the start of a note
 
 /** Strips the most common Markdown syntax so text reads cleanly in the sidebar. */
 function toPlainText(markdown) {
   return markdown
-    .replace(/^[ \t]*(?:```|~~~).*$/gm, '')                   // code fence lines
-    .replace(/^[ \t]*([-*_=])(?:[ \t]*\1){2,}[ \t]*$/gm, '')  // rules and setext underlines
-    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')             // links and images → their text
-    .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, '') // heading, quote, list markers
-    .replace(/[*~`]+/g, '');                                    // emphasis, strikethrough, code
+    .replace(/^[ \t]*(?:```|~~~).*$/gm, '')                         // code fence lines
+    .replace(/^[ \t]*([-*_=])(?:[ \t]*\1){2,}[ \t]*$/gm, '')        // rules and setext underlines
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')                   // links and images → their text
+    .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+[.)])(?:[ \t]+|$)/gm, '') // heading, quote, list markers
+    .replace(/[*~`]+/g, '');                                          // emphasis, strikethrough, code
 }
 
 /** The non-empty lines at the start of a note, as plain text. */
@@ -190,15 +194,37 @@ function summaryLines(content) {
     .filter(Boolean);
 }
 
-/** A note's title: its first line without Markdown syntax, or the default title. */
-function deriveTitle(content) {
-  const [firstLine = ''] = summaryLines(content);
-  return firstLine.slice(0, TITLE_MAX_LENGTH) || DEFAULT_TITLE;
+/** The text of the note's first level-1 heading ("# Title"), or null. Skips code blocks. */
+function firstHeading(markdown) {
+  let fence = null; // the open code fence, e.g. "```"
+  for (const line of markdown.split('\n')) {
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      const closes = fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length;
+      if (closes) fence = null;
+    } else if (fenceMatch) {
+      fence = fenceMatch[1];
+    } else {
+      const heading = /^ {0,3}#(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/.exec(line);
+      if (heading) return heading[1] ?? '';
+    }
+  }
+  return null;
 }
 
-/** The text after the title line, flattened to one line. */
-function excerptOf(content) {
-  return summaryLines(content).slice(1).join(' ').slice(0, EXCERPT_MAX_LENGTH);
+/** A note's title: its first "# Heading" if it has one, otherwise its first line. */
+function deriveTitle(content) {
+  const heading = firstHeading(content);
+  const title = (heading && toPlainText(heading).trim()) || summaryLines(content)[0] || '';
+  return title.slice(0, TITLE_MAX_LENGTH) || DEFAULT_TITLE;
+}
+
+/** The note's text without its title line, flattened to one line. */
+function excerptOf(content, title) {
+  const lines = summaryLines(content);
+  const titleLine = lines.findIndex((line) => line.slice(0, TITLE_MAX_LENGTH) === title);
+  if (titleLine !== -1) lines.splice(titleLine, 1);
+  return lines.join(' ').slice(0, EXCERPT_MAX_LENGTH);
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -215,7 +241,7 @@ function formatDate(timestamp) {
   return dayYearFormat.format(date);
 }
 
-/* Rendering
+/* Sidebar
    ========================================================================== */
 
 let refreshQueue = Promise.resolve();
@@ -259,7 +285,7 @@ function renderNoteListItem(note) {
     item.querySelector('.note-item').setAttribute('aria-current', 'true');
   }
   item.querySelector('.note-item-title').textContent = title;
-  item.querySelector('.note-item-excerpt').textContent = excerptOf(note.content) || 'No additional text';
+  item.querySelector('.note-item-excerpt').textContent = excerptOf(note.content, title) || 'No additional text';
 
   const date = item.querySelector('.note-item-date');
   date.dateTime = new Date(note.updatedAt).toISOString();
@@ -285,20 +311,161 @@ function markActiveItem() {
   }
 }
 
-/**
- * Shows a note in the preview pane. Markdown isn't rendered yet, so this
- * displays the raw text; real rendering replaces this function later.
- */
+/* Markdown preview
+   ========================================================================== */
+
+/** marked.js and DOMPurify load async from the CDN, so they may arrive late, or not at all offline. */
+function markdownReady() {
+  return typeof window.marked?.parse === 'function' && typeof window.DOMPurify?.sanitize === 'function';
+}
+
+// The preview is kept block by block (paragraph, list, code block…) so that
+// typing re-renders only the block being edited: sanitizing is the slow part.
+let previewBlocks = null; // [{ raw, nodes }] in document order; null when not tracked
+let previewLinks = '';    // reference-link definitions the tracked blocks used
+const BLOCK_END = 'data-preview-block-end'; // marker attribute between rendered blocks
+
+/** Renders a note's Markdown into the preview pane. */
 function renderPreview(markdown) {
   if (!markdown.trim()) {
-    preview.replaceChildren(); // an empty preview shows a CSS placeholder
+    replacePreview(); // an empty preview shows a CSS placeholder
+  } else if (!markdownReady()) {
+    replacePreview(plainText(markdown));
+  } else {
+    try {
+      renderMarkdown(markdown);
+    } catch (error) {
+      console.error('Couldn’t render Markdown; showing plain text.', error);
+      replacePreview(plainText(markdown));
+    }
+  }
+}
+
+/** Parses with marked, then re-renders only the blocks that changed since last time. */
+function renderMarkdown(markdown) {
+  const tokens = marked.lexer(markdown);
+
+  // Raw HTML can reach past its own block (<details> wrapped around Markdown,
+  // a tag left open), so a note with any HTML in it is rendered in one piece.
+  let hasHtml = false;
+  marked.walkTokens(tokens, (token) => {
+    if (token.type === 'html') hasHtml = true;
+  });
+  if (hasHtml) {
+    replacePreview(toSafeFragment(marked.parser(tokens)));
     return;
   }
-  const text = document.createElement('p');
-  text.className = 'preview-plain';
-  text.textContent = markdown;
-  preview.replaceChildren(text);
+
+  // Any block can use a reference-style link, so new definitions mean starting over.
+  const links = JSON.stringify(tokens.links);
+  if (!previewBlocks || links !== previewLinks) {
+    replacePreview();
+    previewBlocks = [];
+    previewLinks = links;
+  }
+
+  // Keep the unchanged blocks at either end and replace the ones in between.
+  const blocks = tokens.filter((token) => token.type !== 'space');
+  const old = previewBlocks;
+  let start = 0;
+  while (start < old.length && start < blocks.length && old[start].raw === blocks[start].raw) start++;
+  let oldEnd = old.length;
+  let newEnd = blocks.length;
+  while (oldEnd > start && newEnd > start && old[oldEnd - 1].raw === blocks[newEnd - 1].raw) {
+    oldEnd--;
+    newEnd--;
+  }
+
+  for (const block of old.slice(start, oldEnd)) {
+    for (const node of block.nodes) node.remove();
+  }
+  const { fragment, rendered } = renderBlocks(blocks.slice(start, newEnd));
+  const nextNode = old.slice(oldEnd).find((block) => block.nodes.length > 0)?.nodes[0] ?? null;
+  preview.insertBefore(fragment, nextNode);
+
+  previewBlocks = [...old.slice(0, start), ...rendered, ...old.slice(oldEnd)];
 }
+
+/**
+ * Renders a run of blocks with one sanitize call (each call has a high fixed
+ * cost), then splits the result back into blocks at marker elements.
+ */
+function renderBlocks(tokens) {
+  const html = tokens.map((token) => `${marked.parser([token])}<i ${BLOCK_END}></i>`).join('');
+  const fragment = toSafeFragment(html);
+  const rendered = [];
+  let nodes = [];
+  for (const node of [...fragment.childNodes]) {
+    if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute(BLOCK_END)) {
+      node.remove();
+      rendered.push({ raw: tokens[rendered.length]?.raw, nodes });
+      nodes = [];
+    } else {
+      nodes.push(node);
+    }
+  }
+  if (rendered.length !== tokens.length || nodes.length > 0) {
+    throw new Error('Rendered blocks don’t line up with the Markdown.');
+  }
+  return { fragment, rendered };
+}
+
+let purifyConfigured = false;
+
+/** Sanitizes HTML from marked into a DOM fragment whose links open in a new tab. */
+function toSafeFragment(html) {
+  // marked doesn't sanitize its output, and the preview shares an origin with
+  // your notes: unsanitized, a pasted <img onerror=…> could read or wipe them.
+  if (!purifyConfigured) {
+    DOMPurify.setConfig({ RETURN_DOM_FRAGMENT: true }); // set once; parsing it per call is slow
+    purifyConfigured = true;
+  }
+  const fragment = DOMPurify.sanitize(html);
+  for (const link of fragment.querySelectorAll('a[href]:not([href^="#"])')) {
+    link.target = '_blank'; // so clicking a link doesn't navigate away from the app
+    link.rel = 'noopener noreferrer';
+  }
+  return fragment;
+}
+
+/** Replaces everything in the preview, which is then no longer tracked block by block. */
+function replacePreview(...nodes) {
+  preview.replaceChildren(...nodes);
+  previewBlocks = null;
+}
+
+/** The note as plain text, for when the Markdown libraries aren't available. */
+function plainText(text) {
+  const block = document.createElement('p');
+  block.className = 'preview-plain';
+  block.textContent = text;
+  return block;
+}
+
+const SLOW_RENDER_MS = 50; // slower than this (huge notes), wait for a pause in typing
+let previewFrame = 0;
+let previewTimer = 0;
+let previewIsSlow = false;
+
+/** Updates the preview on the next frame, or after a short pause if rendering is slow. */
+function schedulePreview() {
+  if (previewIsSlow) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(updatePreview, 250);
+  } else if (!previewFrame) {
+    previewFrame = requestAnimationFrame(updatePreview);
+  }
+}
+
+function updatePreview() {
+  previewFrame = 0;
+  const started = performance.now();
+  renderPreview(editor.value);
+  previewIsSlow = performance.now() - started > SLOW_RENDER_MS;
+}
+
+/* Opening notes
+   ========================================================================== */
 
 /** Loads a note into the editor and preview. */
 function openNote(id, { focusEditor = false } = {}) {
@@ -312,6 +479,7 @@ function openNote(id, { focusEditor = false } = {}) {
   editor.setSelectionRange(0, 0);
   editor.scrollTop = 0;
   preview.scrollTop = 0;
+  previewIsSlow = false;
   renderPreview(note.content);
   markActiveItem();
 
@@ -396,9 +564,10 @@ function handleNoteListClick(event) {
   }
 }
 
+/** Typing: the preview follows on the next frame; the save waits for a pause. */
 function handleEditorInput() {
   if (state.activeId === null) return;
-  renderPreview(editor.value);
+  schedulePreview();
   scheduleSave();
 }
 
@@ -463,6 +632,16 @@ async function init() {
     if (document.visibilityState === 'hidden') flushSave();
   });
   window.addEventListener('pagehide', () => flushSave());
+
+  // The Markdown libraries load async and hold up the page's load event, so by
+  // then they've either arrived (re-render properly) or failed (say so).
+  window.addEventListener('load', () => {
+    if (markdownReady()) {
+      renderPreview(editor.value);
+    } else {
+      previewStatus.hidden = false;
+    }
+  });
 
   try {
     await refreshSidebar();
