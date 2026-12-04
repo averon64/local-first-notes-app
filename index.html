@@ -9,6 +9,18 @@
   <title>Markdown Notes</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237aa2ff'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h8' stroke='%230f1115' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
+
+  <!-- Markdown rendering: marked parses, DOMPurify removes anything unsafe.
+       Exact versions with integrity hashes, so a tampered CDN file is refused.
+       Loaded async so a slow or missing network never holds up your notes;
+       until they arrive (or if they can't), the preview shows plain text. -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@18.3.0/lib/marked.umd.js"
+          integrity="sha384-hH4NOxDIQY57RnVrD2fqqLH/RL4DK2iPPnw/nHh2KuepyxA6z62hUUPNnuXf6AMX"
+          crossorigin="anonymous" referrerpolicy="no-referrer" async></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"
+          integrity="sha384-DOUwTXbuiiQxlONuue5N42674XXDfjIJ/LTPtJMZ2ZV1Ir4NRQ3OnM/yM505YQAc"
+          crossorigin="anonymous" referrerpolicy="no-referrer" async></script>
+
   <!-- Classic deferred script, not type="module": Chrome and Firefox refuse
        module scripts over file://, and the app should open straight from disk. -->
   <script src="app.js" defer></script>
@@ -71,6 +83,8 @@
       <section class="pane pane--preview">
         <header class="pane-header">
           <h2 class="pane-title" id="preview-title">Preview</h2>
+          <span id="preview-status" class="pane-status" hidden
+                title="marked.js and DOMPurify load from cdn.jsdelivr.net. Check your connection and reload. Your notes still save normally.">Plain text: Markdown renderer didn’t load</span>
         </header>
         <div id="preview" class="preview" role="region" aria-labelledby="preview-title" tabindex="0"></div>
       </section>
