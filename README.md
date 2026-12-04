@@ -14,8 +14,8 @@ Download or clone this repository, then open `index.html` in your browser. That'
 
 1. Push this repository to GitHub.
 2. In the repository, open **Settings → Pages**.
-3. Under **Build and deployment**, set **Source** to **Deploy from a branch**, pick your branch (for example `main`) and the **/ (root)** folder, then click **Save**.
-4. After a minute or two the app is live at `https://<your-username>.github.io/<repository-name>/`.
+3. Under **Build and deployment**, set **Source** to **Deploy from a branch** (not **GitHub Actions**), pick the branch that has `index.html` (usually `main` or `master`) and the **/ (root)** folder, then click **Save**.
+4. After a minute or two the app is live at `https://<your-username>.github.io/<repository-name>/`. You can watch the deployment in the **Actions** tab.
 
 ### Writing notes
 
