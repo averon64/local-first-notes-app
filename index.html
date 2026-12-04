@@ -3,22 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A local-first Markdown notes app that runs entirely in your browser.">
+  <meta name="description" content="A zero-backend, privacy-first Markdown notes app. Your data never leaves your browser.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#14171c">
-  <title>Markdown Notes</title>
+  <title>Local-First Notes</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237aa2ff'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h8' stroke='%230f1115' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 
-  <!-- Markdown rendering: marked parses, DOMPurify removes anything unsafe.
-       Exact versions with integrity hashes, so a tampered CDN file is refused.
-       Loaded async so a slow or missing network never holds up your notes;
-       until they arrive (or if they can't), the preview shows plain text. -->
+  <!-- The one dependency: marked, the Markdown parser. Exact version with an
+       integrity hash, so a tampered CDN file is refused. Loaded async so a slow
+       or missing network never holds up your notes; until it arrives (or if it
+       can't), the preview shows plain text. -->
   <script src="https://cdn.jsdelivr.net/npm/marked@18.3.0/lib/marked.umd.js"
           integrity="sha384-hH4NOxDIQY57RnVrD2fqqLH/RL4DK2iPPnw/nHh2KuepyxA6z62hUUPNnuXf6AMX"
-          crossorigin="anonymous" referrerpolicy="no-referrer" async></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"
-          integrity="sha384-DOUwTXbuiiQxlONuue5N42674XXDfjIJ/LTPtJMZ2ZV1Ir4NRQ3OnM/yM505YQAc"
           crossorigin="anonymous" referrerpolicy="no-referrer" async></script>
 
   <!-- Classic deferred script, not type="module": Chrome and Firefox refuse
@@ -27,10 +24,20 @@
 </head>
 <body>
   <div class="app">
-    <h1 class="visually-hidden">Markdown Notes</h1>
+    <h1 class="visually-hidden">Local-First Notes</h1>
 
-    <!-- Sidebar: new note, search, note list -->
-    <aside class="sidebar">
+    <!-- Small screens only: a top bar whose menu button opens the sidebar. -->
+    <header class="app-bar">
+      <button type="button" id="menu-btn" class="btn btn-ghost icon-btn" aria-label="Notes" aria-controls="sidebar" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </svg>
+      </button>
+      <span class="app-bar-title">Local-First Notes</span>
+    </header>
+
+    <!-- Sidebar: new note, search, note list. A slide-in drawer on small screens. -->
+    <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
         <button type="button" id="new-note-btn" class="btn btn-primary btn-block">
           <span aria-hidden="true">+</span> New Note
@@ -71,11 +78,32 @@
       </nav>
     </aside>
 
+    <!-- Dims the page behind the open drawer; tapping it closes the drawer. -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
     <!-- Workspace: Markdown editor (left) and live preview (right) -->
-    <main class="workspace">
+    <main class="workspace" id="workspace">
       <section class="pane pane--editor">
         <header class="pane-header">
           <h2 class="pane-title" id="editor-title">Markdown</h2>
+          <!-- "Saving…", then "Last edited just now" / "Last edited on <date>". -->
+          <span id="save-status" class="save-status"></span>
+          <div class="pane-actions">
+            <button type="button" id="import-btn" class="btn btn-ghost btn-small" title="Import .md or .txt files as new notes">
+              <svg class="icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M12 15V4M7 9l5-5 5 5M5 20h14"></path>
+              </svg>
+              <span class="btn-label">Import</span>
+            </button>
+            <button type="button" id="export-btn" class="btn btn-ghost btn-small" title="Download this note as a .md file" disabled>
+              <svg class="icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path>
+              </svg>
+              <span class="btn-label">Export</span>
+            </button>
+            <!-- Opened by the Import button. -->
+            <input type="file" id="import-input" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+          </div>
         </header>
         <!-- Disabled until app.js has opened a note. -->
         <textarea id="editor" class="editor" aria-labelledby="editor-title" placeholder="Loading notes…" disabled></textarea>
@@ -85,7 +113,7 @@
         <header class="pane-header">
           <h2 class="pane-title" id="preview-title">Preview</h2>
           <span id="preview-status" class="pane-status" hidden
-                title="marked.js and DOMPurify load from cdn.jsdelivr.net. Check your connection and reload. Your notes still save normally.">Plain text: Markdown renderer didn’t load</span>
+                title="marked.js loads from cdn.jsdelivr.net. Check your connection and reload. Your notes still save normally.">Plain text: Markdown renderer didn’t load</span>
         </header>
         <div id="preview" class="preview" role="region" aria-labelledby="preview-title" tabindex="0"></div>
       </section>
