@@ -29,6 +29,10 @@
   --accent-soft: rgba(122, 162, 255, 0.14); /* selected note, focus halo */
   --selection: rgba(122, 162, 255, 0.3);
 
+  /* Destructive actions */
+  --danger: #ff7b72;
+  --danger-soft: rgba(255, 123, 114, 0.12);
+
   /* Type */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -99,6 +103,15 @@ textarea {
   clip-path: inset(50%);
   border: 0;
   white-space: nowrap;
+}
+
+/* Inline SVG line icons */
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* App shell: sidebar | workspace
@@ -180,10 +193,6 @@ textarea {
   height: 16px;
   transform: translateY(-50%);
   color: var(--text-muted);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
   pointer-events: none;
 }
 
@@ -235,6 +244,16 @@ textarea {
   list-style: none;
 }
 
+.note-list-empty {
+  margin: 0;
+  padding: 8px 20px;
+  color: var(--text-muted);
+}
+
+.note-list-item {
+  position: relative; /* anchors the delete button */
+}
+
 .note-item {
   display: flex;
   flex-direction: column;
@@ -249,11 +268,12 @@ textarea {
   transition: background-color 0.15s ease;
 }
 
-.note-item:hover {
+/* Highlight the whole row, so it stays lit while over the delete button. */
+.note-list-item:hover .note-item {
   background: var(--bg-elevated);
 }
 
-.note-item[aria-current="true"] {
+.note-list-item .note-item[aria-current="true"] {
   background: var(--accent-soft);
 }
 
@@ -285,10 +305,50 @@ textarea {
 
 .note-item-excerpt {
   overflow: hidden;
+  padding-right: 28px; /* room for the delete button */
   color: var(--text-muted);
   font-size: 0.8125rem;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Delete (trash) button, bottom-right of each note */
+
+.note-delete {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+/* Shown on hover and keyboard focus, and always on the open note. */
+.note-list-item:hover .note-delete,
+.note-list-item:focus-within .note-delete,
+.note-item[aria-current="true"] + .note-delete {
+  opacity: 1;
+}
+
+.note-delete:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Touch screens can't hover, so keep the button visible there. */
+@media (hover: none) {
+  .note-delete {
+    opacity: 1;
+  }
 }
 
 /* Workspace: editor | preview
@@ -368,6 +428,10 @@ textarea {
   opacity: 1;
 }
 
+.editor:disabled {
+  cursor: default;
+}
+
 .editor:focus,
 .preview:focus {
   outline: 2px solid transparent; /* invisible, except in forced-colors mode */
@@ -390,6 +454,11 @@ textarea {
 .preview:empty::before {
   content: "Nothing to preview yet.";
   color: var(--text-muted);
+}
+
+/* Raw note text, shown until Markdown rendering is added. */
+.preview-plain {
+  white-space: pre-wrap;
 }
 
 .preview > :first-child {
