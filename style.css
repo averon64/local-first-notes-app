@@ -1,0 +1,598 @@
+/* ==========================================================================
+   Markdown Notes — styles
+   Minimal dark theme in plain CSS (no preprocessor, no build step).
+   ========================================================================== */
+
+/* Design tokens
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0f1115;           /* editor, preview */
+  --bg-subtle: #14171c;    /* sidebar, code blocks */
+  --bg-elevated: #1c1f26;  /* inputs, hovered items, inline code */
+
+  /* Lines */
+  --border: #262a31;
+  --border-strong: #363c46;
+
+  /* Text */
+  --text: #e6e8eb;
+  --text-muted: #959ca7;
+
+  /* Accent */
+  --accent: #7aa2ff;
+  --accent-hover: #96b6ff;
+  --accent-contrast: #0b0d10;               /* text on accent backgrounds */
+  --accent-soft: rgba(122, 162, 255, 0.14); /* selected note, focus halo */
+  --selection: rgba(122, 162, 255, 0.3);
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Layout */
+  --sidebar-width: 280px;
+  --pane-header-height: 44px;
+  --radius: 8px;
+  --radius-sm: 4px;
+}
+
+/* Base
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scrollbar-color: var(--border-strong) transparent; /* inherited by every scroll area */
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+textarea {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Hidden on screen, still read by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+/* App shell: sidebar | workspace
+   ========================================================================== */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100vh; /* fallback for browsers without dvh */
+  height: 100dvh;
+}
+
+/* Sidebar
+   ========================================================================== */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Buttons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* Search */
+
+.search {
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.search-input {
+  display: block;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-input:focus {
+  outline: 2px solid transparent; /* still shows in forced-colors mode */
+  outline-offset: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Note list */
+
+.note-list-container {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+
+.note-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.note-item:hover {
+  background: var(--bg-elevated);
+}
+
+.note-item[aria-current="true"] {
+  background: var(--accent-soft);
+}
+
+.note-item:focus-visible {
+  outline-offset: -2px; /* inside the item, so the scroll area can't clip it */
+}
+
+.note-item-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.note-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.note-item-date {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.note-item-excerpt {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Workspace: editor | preview
+   ========================================================================== */
+
+.workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane--editor {
+  border-right: 1px solid var(--border);
+}
+
+.pane-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--pane-header-height);
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+  transition: border-color 0.15s ease;
+}
+
+.pane-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: color 0.15s ease;
+}
+
+/* The pane holding focus gets an accent header. This is the focus cue for
+   the editor and preview, which hide the default focus ring below. */
+.pane:focus-within .pane-header {
+  border-bottom-color: var(--accent);
+}
+
+.pane:focus-within .pane-title {
+  color: var(--accent);
+}
+
+/* Editor */
+
+.editor {
+  flex: 1; /* fill the pane's full height */
+  min-height: 0;
+  width: 100%;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  tab-size: 4;
+  resize: none;
+  scrollbar-width: thin;
+}
+
+.editor::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.editor:focus,
+.preview:focus {
+  outline: 2px solid transparent; /* invisible, except in forced-colors mode */
+}
+
+/* Preview: rendered Markdown
+   ========================================================================== */
+
+.preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 32px 48px;
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  scrollbar-width: thin;
+}
+
+.preview:empty::before {
+  content: "Nothing to preview yet.";
+  color: var(--text-muted);
+}
+
+.preview > :first-child {
+  margin-top: 0;
+}
+
+.preview > :last-child {
+  margin-bottom: 0;
+}
+
+.preview :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.6em 0 0.6em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.preview h1 {
+  font-size: 2em;
+  letter-spacing: -0.02em;
+}
+
+.preview h2 {
+  font-size: 1.5em;
+  letter-spacing: -0.01em;
+}
+
+.preview h3 {
+  font-size: 1.25em;
+}
+
+.preview h4 {
+  font-size: 1.0625em;
+}
+
+.preview h5 {
+  font-size: 1em;
+}
+
+.preview h6 {
+  color: var(--text-muted);
+  font-size: 0.875em;
+}
+
+.preview :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 1em;
+}
+
+.preview :is(ul, ol) {
+  padding-left: 1.5em;
+}
+
+.preview li + li {
+  margin-top: 0.25em;
+}
+
+.preview li > :is(ul, ol) {
+  margin: 0.25em 0 0;
+}
+
+.preview li::marker {
+  color: var(--text-muted);
+}
+
+.preview a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.preview a:hover {
+  color: var(--accent-hover);
+}
+
+.preview :is(code, pre) {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.preview code {
+  padding: 0.15em 0.4em;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.preview pre {
+  overflow-x: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  line-height: 1.6;
+  scrollbar-width: thin;
+}
+
+.preview pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.preview blockquote {
+  padding: 0.1em 1em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.preview :is(blockquote, li) > :last-child {
+  margin-bottom: 0;
+}
+
+.preview hr {
+  height: 0;
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.preview table {
+  display: block; /* lets wide tables scroll sideways */
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.preview :is(th, td) {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+}
+
+.preview th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+  text-align: left;
+}
+
+.preview img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+/* Responsive
+   ========================================================================== */
+
+/* Tablet: keep the sidebar, stack the editor above the preview. */
+@media (max-width: 960px) {
+  :root {
+    --sidebar-width: 240px;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .pane--editor {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* Mobile (and short landscape phones): one column, and the page scrolls. */
+@media (max-width: 640px), (max-width: 960px) and (max-height: 500px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .note-list-container {
+    max-height: 30vh;
+  }
+
+  .workspace {
+    grid-template-rows: none;
+  }
+
+  .pane--editor {
+    height: 60vh;
+    height: 60svh;
+  }
+
+  .pane--preview {
+    min-height: 40vh;
+  }
+
+  .preview {
+    overflow: visible;
+  }
+
+  /* 16px or larger stops iOS Safari from zooming in when a field is focused. */
+  .search-input,
+  .editor {
+    font-size: 1rem;
+  }
+}

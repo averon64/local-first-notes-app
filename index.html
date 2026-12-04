@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A local-first Markdown notes app that runs entirely in your browser.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#14171c">
+  <title>Markdown Notes</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237aa2ff'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h8' stroke='%230f1115' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <!-- Classic deferred script, not type="module": Chrome and Firefox refuse
+       module scripts over file://, and the app should open straight from disk. -->
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <h1 class="visually-hidden">Markdown Notes</h1>
+
+    <!-- Sidebar: new note, search, note list -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <button type="button" id="new-note-btn" class="btn btn-primary btn-block">
+          <span aria-hidden="true">+</span> New Note
+        </button>
+
+        <div class="search">
+          <label for="search-input" class="visually-hidden">Search notes</label>
+          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input type="search" id="search-input" class="search-input" placeholder="Search notes…" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+
+      <nav class="note-list-container" aria-label="Notes">
+        <!-- Static placeholder notes for previewing the design; app.js will render this list. -->
+        <ul id="note-list" class="note-list">
+          <li>
+            <button type="button" class="note-item" aria-current="true">
+              <span class="note-item-header">
+                <span class="note-item-title">Welcome to Notes</span>
+                <time class="note-item-date" datetime="2026-12-04">Dec 4</time>
+              </span>
+              <span class="note-item-excerpt">A local-first Markdown notebook that runs entirely in your browser.</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="note-item">
+              <span class="note-item-header">
+                <span class="note-item-title">Weekly planning</span>
+                <time class="note-item-date" datetime="2026-12-03">Dec 3</time>
+              </span>
+              <span class="note-item-excerpt">Ship the editor, write the docs, and review open pull requests.</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="note-item">
+              <span class="note-item-header">
+                <span class="note-item-title">Reading list</span>
+                <time class="note-item-date" datetime="2026-11-28">Nov 28</time>
+              </span>
+              <span class="note-item-excerpt">Essays on local-first software, two novels, and a typography book.</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="note-item">
+              <span class="note-item-header">
+                <span class="note-item-title">Recipe ideas</span>
+                <time class="note-item-date" datetime="2026-11-21">Nov 21</time>
+              </span>
+              <span class="note-item-excerpt">Miso soup, roasted squash, and a simple weeknight focaccia.</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- Workspace: Markdown editor (left) and live preview (right) -->
+    <main class="workspace">
+      <section class="pane pane--editor">
+        <header class="pane-header">
+          <h2 class="pane-title" id="editor-title">Markdown</h2>
+        </header>
+        <!-- Placeholder note. Textarea content is whitespace-sensitive, so it is not indented. -->
+        <textarea id="editor" class="editor" aria-labelledby="editor-title" placeholder="Start writing in Markdown…">
+# Welcome to Notes
+
+A **local-first** Markdown notebook that runs entirely in your browser — no backend, no build step.
+
+## Markdown basics
+
+- **Bold**, *italic*, and `inline code`
+- [Links](https://commonmark.org/help/) and lists
+- Quotes and code blocks
+
+> Plain text outlives every app.
+
+```js
+const greeting = 'Hello, notes!';
+console.log(greeting);
+```
+</textarea>
+      </section>
+
+      <section class="pane pane--preview">
+        <header class="pane-header">
+          <h2 class="pane-title" id="preview-title">Preview</h2>
+        </header>
+        <!-- Placeholder render of the note above; app.js will generate this from the Markdown. -->
+        <div id="preview" class="preview" role="region" aria-labelledby="preview-title" tabindex="0">
+          <h1>Welcome to Notes</h1>
+          <p>A <strong>local-first</strong> Markdown notebook that runs entirely in your browser — no backend, no build step.</p>
+          <h2>Markdown basics</h2>
+          <ul>
+            <li><strong>Bold</strong>, <em>italic</em>, and <code>inline code</code></li>
+            <li><a href="https://commonmark.org/help/" target="_blank" rel="noopener noreferrer">Links</a> and lists</li>
+            <li>Quotes and code blocks</li>
+          </ul>
+          <blockquote>
+            <p>Plain text outlives every app.</p>
+          </blockquote>
+          <pre><code class="language-js">const greeting = 'Hello, notes!';
+console.log(greeting);</code></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
