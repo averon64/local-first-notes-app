@@ -47,9 +47,10 @@
       </div>
 
       <nav class="note-list-container" aria-label="Notes">
+        <!-- "No notes yet.", or how many notes match the search; read out by screen readers. -->
+        <p id="note-list-status" class="note-list-status" role="status"></p>
         <!-- app.js fills this list from IndexedDB, one template copy per note. -->
         <ul id="note-list" class="note-list"></ul>
-        <p id="note-list-empty" class="note-list-empty" hidden>No notes yet.</p>
 
         <template id="note-item-template">
           <li class="note-list-item">

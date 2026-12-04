@@ -30,8 +30,9 @@ const SAVE_DELAY_MS = 500; // save once typing has paused this long
    ========================================================================== */
 
 const newNoteButton = document.getElementById('new-note-btn');
+const searchInput = document.getElementById('search-input');
 const noteList = document.getElementById('note-list');
-const noteListEmpty = document.getElementById('note-list-empty');
+const noteListStatus = document.getElementById('note-list-status');
 const noteItemTemplate = document.getElementById('note-item-template');
 const editor = document.getElementById('editor');
 const preview = document.getElementById('preview');
@@ -40,6 +41,7 @@ const previewStatus = document.getElementById('preview-status');
 const state = {
   notes: [],      // every note, newest first, as last read from the database
   activeId: null, // id of the note open in the editor; null when there are none
+  query: '',      // what's typed in the sidebar search box
 };
 
 /* IndexedDB
@@ -241,6 +243,62 @@ function formatDate(timestamp) {
   return dayYearFormat.format(date);
 }
 
+/* Search
+   Filters the in-memory state.notes; IndexedDB isn't touched while typing.
+   ========================================================================== */
+
+/** Lowercase and accent-free, so "Café" and "cafe" match each other. */
+function normalizeForSearch(text) {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toLowerCase();
+}
+
+// Sidebar data derived from a note, worked out once per saved version rather
+// than on every keystroke: the excerpt, and (on first search) the search text.
+const noteInfoCache = new Map(); // id → { updatedAt, excerpt, searchText }
+
+function noteInfo(note) {
+  let info = noteInfoCache.get(note.id);
+  if (info?.updatedAt !== note.updatedAt) {
+    info = {
+      updatedAt: note.updatedAt,
+      excerpt: excerptOf(note.content, note.title || DEFAULT_TITLE),
+      searchText: null,
+    };
+    noteInfoCache.set(note.id, info);
+  }
+  return info;
+}
+
+/** The notes to list: all of them, or those whose title or content has every search word. */
+function visibleNotes() {
+  const words = normalizeForSearch(state.query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return state.notes;
+
+  return state.notes.filter((note) => {
+    const info = noteInfo(note);
+    info.searchText ??= normalizeForSearch(`${note.title}\n${note.content}`);
+    return words.every((word) => info.searchText.includes(word));
+  });
+}
+
+/** Changes the search (and the box, if it differs), then re-filters the list. */
+function setQuery(query) {
+  if (searchInput.value !== query) searchInput.value = query;
+  if (state.query === query) return;
+  state.query = query;
+  renderNoteList();
+}
+
+/** "No notes yet.", the match count while searching, or that nothing matched. */
+function listStatus(shownCount) {
+  const total = state.notes.length;
+  const query = state.query.trim();
+  if (total === 0) return 'No notes yet.';
+  if (!query) return '';
+  if (shownCount === 0) return `No notes match “${query}”.`;
+  return `${shownCount} of ${total} ${total === 1 ? 'note' : 'notes'}`;
+}
+
 /* Sidebar
    ========================================================================== */
 
@@ -252,23 +310,34 @@ function refreshSidebar() {
     .catch(() => {}) // one failed refresh shouldn't block the next
     .then(async () => {
       state.notes = await getNotes();
-      for (const note of state.notes) lastId = Math.max(lastId, note.id);
+      const ids = new Set();
+      for (const note of state.notes) {
+        ids.add(note.id);
+        lastId = Math.max(lastId, note.id);
+      }
+      for (const id of noteInfoCache.keys()) {
+        if (!ids.has(id)) noteInfoCache.delete(id); // forget deleted notes
+      }
       renderNoteList();
     });
   return refreshQueue;
 }
 
-/** Redraws the sidebar list from state.notes. */
+/** Redraws the sidebar list: every note, or the ones matching the search. */
 function renderNoteList() {
   // The buttons get replaced, so remember which one had focus and restore it.
   const focused = noteList.contains(document.activeElement) ? document.activeElement : null;
   const focusedId = focused?.closest('.note-list-item')?.dataset.id;
   const focusedPart = focused?.classList.contains('note-delete') ? '.note-delete' : '.note-item';
 
+  const notes = visibleNotes();
   const items = document.createDocumentFragment();
-  for (const note of state.notes) items.append(renderNoteListItem(note));
+  for (const note of notes) items.append(renderNoteListItem(note));
   noteList.replaceChildren(items);
-  noteListEmpty.hidden = state.notes.length > 0;
+
+  // Only touch the status when it changes, so screen readers don't repeat it.
+  const status = listStatus(notes.length);
+  if (noteListStatus.textContent !== status) noteListStatus.textContent = status;
 
   if (focusedId) {
     noteList.querySelector(`[data-id="${focusedId}"] ${focusedPart}`)?.focus();
@@ -285,7 +354,7 @@ function renderNoteListItem(note) {
     item.querySelector('.note-item').setAttribute('aria-current', 'true');
   }
   item.querySelector('.note-item-title').textContent = title;
-  item.querySelector('.note-item-excerpt').textContent = excerptOf(note.content, title) || 'No additional text';
+  item.querySelector('.note-item-excerpt').textContent = noteInfo(note).excerpt || 'No additional text';
 
   const date = item.querySelector('.note-item-date');
   date.dateTime = new Date(note.updatedAt).toISOString();
@@ -486,12 +555,14 @@ function openNote(id, { focusEditor = false } = {}) {
   if (focusEditor) editor.focus();
 }
 
-/** No notes: clear the editor and disable it until one is created. */
+/** No note open: clear the editor and disable it until one is picked or created. */
 function showEmptyState() {
   state.activeId = null;
   editor.value = '';
   editor.disabled = true;
-  editor.placeholder = 'Click “+ New Note” to start writing.';
+  editor.placeholder = state.notes.length > 0
+    ? 'Pick a note from the list, or click “+ New Note”.'
+    : 'Click “+ New Note” to start writing.';
   renderPreview('');
   markActiveItem();
 }
@@ -545,6 +616,7 @@ async function persist(id, content) {
 async function handleNewNote() {
   try {
     await flushSave();
+    setQuery(''); // a new, empty note wouldn't match an active search
     const note = await createNote();
     openNote(note.id, { focusEditor: true });
   } catch (error) {
@@ -584,7 +656,7 @@ async function confirmAndDelete(id) {
   const title = note.title || DEFAULT_TITLE;
   if (!window.confirm(`Delete “${title}”?\n\nThis can’t be undone.`)) return;
 
-  const position = state.notes.indexOf(note);
+  const position = visibleNotes().indexOf(note);
   const focusWasInList = noteList.contains(document.activeElement);
 
   // Unsaved edits to this note don't matter any more.
@@ -601,8 +673,9 @@ async function confirmAndDelete(id) {
     return;
   }
 
-  // The note that moved into the deleted one's place.
-  const next = state.notes[Math.min(position, state.notes.length - 1)];
+  // The note that moved into the deleted one's place in the (possibly filtered) list.
+  const remaining = visibleNotes();
+  const next = remaining[Math.min(position, remaining.length - 1)];
 
   if (id === state.activeId) {
     if (next) openNote(next.id);
@@ -626,6 +699,13 @@ async function init() {
   newNoteButton.addEventListener('click', handleNewNote);
   noteList.addEventListener('click', handleNoteListClick);
   editor.addEventListener('input', handleEditorInput);
+  searchInput.addEventListener('input', () => setQuery(searchInput.value));
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && searchInput.value) {
+      event.preventDefault(); // clear it the same way in every browser
+      setQuery('');
+    }
+  });
 
   // Save as soon as the tab is hidden or closed instead of waiting out the debounce.
   document.addEventListener('visibilitychange', () => {

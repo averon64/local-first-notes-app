@@ -244,10 +244,17 @@ textarea {
   list-style: none;
 }
 
-.note-list-empty {
+/* "No notes yet.", or the match count while searching. It stays in the page
+   when empty (just without padding) so screen readers announce changes. */
+.note-list-status {
   margin: 0;
-  padding: 8px 20px;
+  padding: 12px 20px 0;
   color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.note-list-status:empty {
+  padding: 0;
 }
 
 .note-list-item {
